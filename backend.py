@@ -29,6 +29,8 @@ import streamlit as st
 
 os.environ["GROQ_API_KEY"] = st.secrets["GROQ_API_KEY"]
 
+os.environ["TAVILY_API_KEY"] = st.secrets["TAVILY_API_KEY"]
+
 load_dotenv()
 
 # -----------------------------
