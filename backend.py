@@ -25,6 +25,9 @@ from langchain_groq import ChatGroq
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+import streamlit as st
+
+os.environ["GROQ_API_KEY"] = st.secrets["GROQ_API_KEY"]
 
 load_dotenv()
 
@@ -141,7 +144,9 @@ def build_vector_store(
             chunk_size=chunk_size, chunk_overlap=chunk_overlap
         ).split_documents(docs)
         for d in chunks:
-            d.page_content = d.page_content.encode("utf-8", "ignore").decode("utf-8", "ignore")
+            d.page_content = d.page_content.encode("utf-8", "ignore").decode(
+                "utf-8", "ignore"
+            )
         chunks = [d for d in chunks if d.page_content.strip()]
         if not chunks:
             raise ValueError(
@@ -170,7 +175,9 @@ def build_vector_store_from_path(
 # -----------------------------
 # Graph construction
 # -----------------------------
-def build_graph(retriever, llm: ChatGroq | None = None, tavily: TavilySearchResults | None = None) -> CompiledStateGraph:
+def build_graph(
+    retriever, llm: ChatGroq | None = None, tavily: TavilySearchResults | None = None
+) -> CompiledStateGraph:
     """Builds and compiles the CRAG LangGraph app."""
     llm = llm or get_llm()
     tavily = tavily or get_tavily()
@@ -197,7 +204,9 @@ def build_graph(retriever, llm: ChatGroq | None = None, tavily: TavilySearchResu
             ("human", "Question: {question}\n\nChunk:\n{chunk}"),
         ]
     )
-    doc_eval_chain = doc_eval_prompt | llm.with_structured_output(DocEvalScore, method="json_mode")
+    doc_eval_chain = doc_eval_prompt | llm.with_structured_output(
+        DocEvalScore, method="json_mode"
+    )
 
     def eval_each_doc_node(state: State) -> State:
         q = state["question"]
@@ -238,12 +247,14 @@ def build_graph(retriever, llm: ChatGroq | None = None, tavily: TavilySearchResu
                 "You are a relevance filter for RAG.\n"
                 "Return keep=true if the sentence contains information relevant to answering the question, even if only partially.\n"
                 "Return keep=false only if the sentence is clearly irrelevant or pure noise.\n"
-                "Use ONLY the sentence. Output JSON only, exactly like {{\"keep\": true}} or {{\"keep\": false}}.\n",
+                'Use ONLY the sentence. Output JSON only, exactly like {{"keep": true}} or {{"keep": false}}.\n',
             ),
             ("human", "Question: {question}\n\nSentence:\n{sentence}"),
         ]
     )
-    filter_chain = filter_prompt | llm.with_structured_output(KeepOrDrop, method="json_mode")
+    filter_chain = filter_prompt | llm.with_structured_output(
+        KeepOrDrop, method="json_mode"
+    )
 
     def refine(state: State) -> State:
         q = state["question"]
@@ -288,7 +299,9 @@ def build_graph(retriever, llm: ChatGroq | None = None, tavily: TavilySearchResu
             ("human", "Question: {question}"),
         ]
     )
-    rewrite_chain = rewrite_prompt | llm.with_structured_output(WebQuery, method="json_mode")
+    rewrite_chain = rewrite_prompt | llm.with_structured_output(
+        WebQuery, method="json_mode"
+    )
 
     def rewrite_query_node(state: State) -> State:
         out = rewrite_chain.invoke({"question": state["question"]})
@@ -304,7 +317,9 @@ def build_graph(retriever, llm: ChatGroq | None = None, tavily: TavilySearchResu
             url = r.get("url", "")
             content = r.get("content", "") or r.get("snippet", "")
             text = f"TITLE: {title}\nURL: {url}\nCONTENT:\n{content}"
-            web_docs.append(Document(page_content=text, metadata={"url": url, "title": title}))
+            web_docs.append(
+                Document(page_content=text, metadata={"url": url, "title": title})
+            )
 
         return {"web_docs": web_docs}
 
@@ -356,7 +371,12 @@ def build_graph(retriever, llm: ChatGroq | None = None, tavily: TavilySearchResu
     return g.compile()
 
 
-def run_crag(question: str, retriever, llm: ChatGroq | None = None, tavily: TavilySearchResults | None = None) -> State:
+def run_crag(
+    question: str,
+    retriever,
+    llm: ChatGroq | None = None,
+    tavily: TavilySearchResults | None = None,
+) -> State:
     """Convenience one-shot entry point: builds the graph and runs a single question."""
     app = build_graph(retriever, llm=llm, tavily=tavily)
     return app.invoke(empty_state(question))
