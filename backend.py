@@ -142,6 +142,12 @@ def build_vector_store(
         ).split_documents(docs)
         for d in chunks:
             d.page_content = d.page_content.encode("utf-8", "ignore").decode("utf-8", "ignore")
+        chunks = [d for d in chunks if d.page_content.strip()]
+        if not chunks:
+            raise ValueError(
+                "No extractable text found in this PDF. It is likely a scanned/image-only "
+                "PDF (needs OCR), empty, or encrypted."
+            )
 
         embeddings = embeddings or get_embeddings()
         vector_store = Chroma.from_documents(chunks, embeddings)

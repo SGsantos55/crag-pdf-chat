@@ -76,9 +76,13 @@ if not os.environ.get("GROQ_API_KEY"):
 
 embeddings = get_embeddings()
 file_bytes = uploaded_file.getvalue()
-vector_store, n_pages, n_chunks = build_vector_store(
-    file_bytes, chunk_size, chunk_overlap, embeddings
-)
+try:
+    vector_store, n_pages, n_chunks = build_vector_store(
+        file_bytes, chunk_size, chunk_overlap, embeddings
+    )
+except ValueError as e:
+    st.error(str(e))
+    st.stop()
 retriever = vector_store.as_retriever(search_type="similarity", search_kwargs={"k": k})
 st.sidebar.success(f"Indexed {n_pages} page(s) -> {n_chunks} chunks.")
 
