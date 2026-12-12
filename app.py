@@ -43,21 +43,28 @@ with st.sidebar:
     st.header("1. Knowledge base")
     uploaded_file = st.file_uploader("Upload a source PDF", type=["pdf"])
 
-    with st.expander("Chunking settings"):
-        chunk_size = st.number_input(
-            "Chunk size", value=backend.DEFAULT_CHUNK_SIZE, min_value=100, step=50
-        )
-        chunk_overlap = st.number_input(
-            "Chunk overlap", value=backend.DEFAULT_CHUNK_OVERLAP, min_value=0, step=10
-        )
+    st.subheader("Chunking settings")
+    chunk_size = st.number_input(
+        "Chunk size", value=backend.DEFAULT_CHUNK_SIZE, min_value=100, step=50
+    )
+    chunk_overlap = st.number_input(
+        "Chunk overlap", value=backend.DEFAULT_CHUNK_OVERLAP, min_value=0, step=10
+    )
 
-    with st.expander("Retrieval settings"):
-        k = st.number_input(
-            "Top-k chunks retrieved",
-            value=backend.DEFAULT_TOP_K,
-            min_value=1,
-            max_value=20,
-        )
+    st.subheader("Retrieval settings")
+    k = st.number_input(
+        "Top-k chunks retrieved",
+        value=backend.DEFAULT_TOP_K,
+        min_value=1,
+        max_value=20,
+    )
+
+    done = st.button(
+        "✅ Done — build knowledge base",
+        type="primary",
+        use_container_width=True,
+        disabled=not uploaded_file,
+    )
 
     st.divider()
     st.caption(f"LLM: `{backend.LLM_MODEL}` (Groq)")
@@ -66,25 +73,40 @@ with st.sidebar:
         f"Thresholds: CORRECT > {backend.UPPER_TH}, INCORRECT < {backend.LOWER_TH}"
     )
 
-if not uploaded_file:
-    st.info("👈 Upload a PDF in the sidebar to build the knowledge base.")
-    st.stop()
-
 if not os.environ.get("GROQ_API_KEY"):
     st.error("GROQ_API_KEY is not set. Add it to your .env file and restart the app.")
     st.stop()
 
-embeddings = get_embeddings()
-file_bytes = uploaded_file.getvalue()
-try:
-    vector_store, n_pages, n_chunks = build_vector_store(
-        file_bytes, chunk_size, chunk_overlap, embeddings
+if done:
+    try:
+        vs, n_pages, n_chunks = build_vector_store(
+            uploaded_file.getvalue(), chunk_size, chunk_overlap, get_embeddings()
+        )
+        st.session_state["kb"] = {
+            "vector_store": vs,
+            "n_pages": n_pages,
+            "n_chunks": n_chunks,
+            "name": uploaded_file.name,
+        }
+    except ValueError as e:
+        st.session_state.pop("kb", None)
+        st.error(str(e))
+        st.stop()
+
+kb = st.session_state.get("kb")
+if not kb:
+    st.info(
+        "👈 Upload a PDF, adjust the settings, then click **Done** in the sidebar "
+        "to build the knowledge base."
     )
-except ValueError as e:
-    st.error(str(e))
     st.stop()
-retriever = vector_store.as_retriever(search_type="similarity", search_kwargs={"k": k})
-st.sidebar.success(f"Indexed {n_pages} page(s) -> {n_chunks} chunks.")
+
+retriever = kb["vector_store"].as_retriever(
+    search_type="similarity", search_kwargs={"k": k}
+)
+st.sidebar.success(
+    f"`{kb['name']}`: indexed {kb['n_pages']} page(s) -> {kb['n_chunks']} chunks."
+)
 
 if not os.environ.get("TAVILY_API_KEY"):
     st.sidebar.warning(
